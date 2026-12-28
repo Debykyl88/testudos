@@ -11,6 +11,7 @@ a report never silently lacks a version that was asked for.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -22,6 +23,11 @@ from testudos.plan import junit_suite_name
 _TAIL_CHARS = 20_000
 
 
+def _xml_text(text: str) -> str:
+    """ElementTree escapes markup but leaves characters forbidden by XML 1.0."""
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "\ufffd", text)
+
+
 def write_fallback_report(path: Path, result: TestResult, package: str | None = None) -> None:
     """Write a one-test-case JUnit report for a version.
 
@@ -30,7 +36,7 @@ def write_fallback_report(path: Path, result: TestResult, package: str | None = 
         result: The version's result
         package: The package's name in a workspace, which qualifies the suite
     """
-    suite_name = junit_suite_name(result.version, package)
+    suite_name = _xml_text(junit_suite_name(result.version, package))
     # A version the deadline kept from starting is a failure where it fails
     # the run: a report reader must not show nothing failed when the job did.
     skipped = result.skipped and not result.failed
@@ -52,16 +58,16 @@ def write_fallback_report(path: Path, result: TestResult, package: str | None = 
         time=f"{result.duration or 0:.3f}",
     )
     if skipped:
-        ET.SubElement(case, "skipped", message=result.error or "skipped")
+        ET.SubElement(case, "skipped", message=_xml_text(result.error or "skipped"))
     elif failed:
         message = (result.error or "").strip().splitlines()
         failure = ET.SubElement(
             case,
             "failure",
-            message=message[0] if message else f"exit code {result.return_code}",
+            message=_xml_text(message[0]) if message else f"exit code {result.return_code}",
         )
         printed = "\n".join(part for part in (result.output, result.error) if part)
-        failure.text = printed[-_TAIL_CHARS:]
+        failure.text = _xml_text(printed[-_TAIL_CHARS:])
 
     ignore_state_dir_of(path)
     path.parent.mkdir(parents=True, exist_ok=True)

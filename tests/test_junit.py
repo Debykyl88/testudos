@@ -41,6 +41,39 @@ class TestFallbackReport:
         assert failure.get("message") == "boom"
         assert "FAILED t" in (failure.text or "")
 
+    def test_control_characters_in_both_streams_leave_a_readable_failure(self, tmp_path):
+        report = tmp_path / "3.12.xml"
+        result = TestResult(
+            "3.12",
+            ending=Ending.FAILED,
+            return_code=1,
+            output="\x1b[31mfailed\x1b[0m\n\tcafé <a> & b\x00",
+            error='\x1b[33m"warning"\x1b[0m\nmore detail',
+        )
+
+        write_fallback_report(report, result)
+
+        suite = _suite(report)
+        assert suite.get("failures") == "1"
+        failure = suite.find("testcase/failure")
+        assert failure is not None
+        output = "\ufffd[31mfailed\ufffd[0m\n\tcafé <a> & b\ufffd"
+        warning = '\ufffd[33m"warning"\ufffd[0m'
+        assert failure.get("message") == warning
+        assert failure.text == f"{output}\n{warning}\nmore detail"
+
+    def test_forbidden_xml_characters_in_the_suite_name_and_skip_reason(self, tmp_path):
+        report = tmp_path / "3.13.xml"
+        result = TestResult("3.13", ending=Ending.SKIPPED, return_code=-2, error="bad\uffffinput")
+
+        write_fallback_report(report, result, package="a\x07b")
+
+        suite = _suite(report)
+        assert suite.get("name") == "a\ufffdb/python-3.13"
+        case = suite.find("testcase")
+        assert case.get("classname") == suite.get("name")
+        assert case.find("skipped").get("message") == "bad\ufffdinput"
+
     def test_a_skip(self, tmp_path):
         report = tmp_path / "3.13.xml"
 

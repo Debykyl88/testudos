@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later made the same mistake when reporting on 3.12, in a run or in
   `testudos coverage report`: every report merged 3.12.14's data in and deleted
   the file. Reports no longer see it (#489).
+- Fallback reports from `--junit-xml` now replace characters forbidden by
+  XML 1.0, so test output with ANSI colors no longer breaks report readers (#498).
 - `--discover` finds a package in a directory whose name is not plain ASCII
   (`café/`), and `--changed-since` counts a change to a file with such a name
   against the package it is in. git quotes these names in what it lists by
